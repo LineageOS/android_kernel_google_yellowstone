@@ -594,13 +594,12 @@ static void cpufreq_powerstats_free(void)
 }
 
 static int cpufreq_stats_create_table(struct cpufreq_policy *policy,
-		struct cpufreq_frequency_table *table)
+	int cpu, struct cpufreq_frequency_table *table)
 {
 	unsigned int i, j, k, l, count = 0, ret = 0;
 	struct cpufreq_stats *stat;
 	struct cpufreq_policy *data;
 	unsigned int alloc_size;
-	unsigned int cpu = policy->cpu;
 	if (per_cpu(cpufreq_stats_table, cpu))
 		return -EBUSY;
 	stat = kzalloc(sizeof(struct cpufreq_stats), GFP_KERNEL);
@@ -613,9 +612,12 @@ static int cpufreq_stats_create_table(struct cpufreq_policy *policy,
 		goto error_get_fail;
 	}
 
-	ret = sysfs_create_group(&data->kobj, &stats_attr_group);
-	if (ret)
-		goto error_out;
+	/* Shared policies get the group once, from their owning cpu. */
+	if (cpu == policy->cpu) {
+		ret = sysfs_create_group(&data->kobj, &stats_attr_group);
+		if (ret)
+			goto error_out;
+	}
 
 	stat->cpu = cpu;
 	per_cpu(cpufreq_stats_table, cpu) = stat;
@@ -678,6 +680,10 @@ static void cpufreq_stats_update_policy_cpu(struct cpufreq_policy *policy)
 {
 	struct cpufreq_stats *stat = per_cpu(cpufreq_stats_table,
 			policy->last_cpu);
+
+	/* Every cpu has its own table; the old one is freed when it dies. */
+	if (per_cpu(cpufreq_stats_table, policy->cpu))
+		return;
 
 	pr_debug("Updating stats_table for new_cpu %u from last_cpu %u\n",
 			policy->cpu, policy->last_cpu);
@@ -862,7 +868,7 @@ static int cpufreq_stat_notifier_policy(struct notifier_block *nb,
 	int ret;
 	struct cpufreq_policy *policy = data;
 	struct cpufreq_frequency_table *table;
-	unsigned int cpu = policy->cpu;
+	unsigned int cpu = policy->cpu, i;
 
 	if (val == CPUFREQ_UPDATE_POLICY_CPU) {
 		cpufreq_stats_update_policy_cpu(policy);
@@ -881,9 +887,11 @@ static int cpufreq_stat_notifier_policy(struct notifier_block *nb,
 	if (!per_cpu(cpufreq_power_stats, cpu))
 		cpufreq_powerstats_create(cpu, table);
 
-	ret = cpufreq_stats_create_table(policy, table);
-	if (ret)
-		return ret;
+	for_each_cpu(i, policy->cpus) {
+		ret = cpufreq_stats_create_table(policy, i, table);
+		if (ret && ret != -EBUSY)
+			return ret;
+	}
 	return 0;
 }
 
@@ -962,7 +970,7 @@ static int cpufreq_stats_create_table_cpu(unsigned int cpu)
 	if (!per_cpu(cpufreq_power_stats, cpu))
 		cpufreq_powerstats_create(cpu, table);
 
-	ret = cpufreq_stats_create_table(policy, table);
+	ret = cpufreq_stats_create_table(policy, cpu, table);
 
 out:
 	cpufreq_cpu_put(policy);
