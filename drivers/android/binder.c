@@ -4600,6 +4600,9 @@ static long binder_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		pr_err("current mm mismatch proc mm\n");
 		return -EINVAL;
 	}
+
+	binder_selftest_alloc(&proc->alloc);
+
 	trace_binder_ioctl(cmd, arg);
 
 	ret = wait_event_interruptible(binder_user_error_wait, binder_stop_on_user_error < 2);
