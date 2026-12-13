@@ -22,6 +22,16 @@ config TEGRA_GRHOST_ISP
 	  To compile this driver as a module, choose M here:
 	  the  module will be called nvhost-isp.
 
+config TEGRA_GRHOST_LEGACY_CAMERA_GATHERS
+	bool "Leave the gather filter off for camera and VIC channels"
+	depends on TEGRA_GRHOST
+	default n
+	help
+	  Older camera userspace puts SETCLASS opcodes in its command buffers,
+	  which the host1x gather filter rejects. Say Y to leave the filter off
+	  for the VI, ISP and VIC channels so that it can run; the filter stays
+	  on for every other channel.
+
 config TEGRA_GRHOST_DEFAULT_TIMEOUT
 	depends on TEGRA_GRHOST
 	int "Default timeout for submits"

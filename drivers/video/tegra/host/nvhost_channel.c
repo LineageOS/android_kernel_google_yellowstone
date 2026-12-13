@@ -243,6 +243,11 @@ int nvhost_channel_map(struct nvhost_device_data *pdata,
 
 	mutex_unlock(&host->chlist_mutex);
 
+#ifdef CONFIG_TEGRA_GRHOST_LEGACY_CAMERA_GATHERS
+	/* the gather filter setting depends on the device; nothing is queued yet */
+	nvhost_channel_init_gather_filter(ch);
+#endif
+
 	*channel = ch;
 
 	return 0;

@@ -411,15 +411,45 @@ error:
 }
 
 #ifdef _hw_host1x04_channel_h_
+/*
+ * Older userspace (such as the KitKat camera stack) puts SETCLASS opcodes in
+ * its own gathers, which the gather filter rejects. Leave the filter off for
+ * the engines that userspace drives: the camera pipeline and VIC, which it
+ * uses for scaling and format conversion. Newer userspace does not depend on
+ * the filter being on, so it is not affected.
+ */
+static bool host1x_channel_legacy_gathers(struct platform_device *pdev)
+{
+#ifdef CONFIG_TEGRA_GRHOST_LEGACY_CAMERA_GATHERS
+	struct nvhost_device_data *pdata = platform_get_drvdata(pdev);
+
+	switch (pdata->class) {
+	case NV_VIDEO_STREAMING_VI_CLASS_ID:
+	case NV_VIDEO_STREAMING_ISP_CLASS_ID:
+	case NV_VIDEO_STREAMING_ISPB_CLASS_ID:
+	case NV_GRAPHICS_VIC_CLASS_ID:
+		return true;
+	}
+#endif
+	return false;
+}
+
 static int t124_channel_init_gather_filter(struct nvhost_channel *ch)
 {
 
 	struct platform_device *pdev = ch->dev;
 	struct nvhost_master *master = nvhost_get_host(pdev);
+	bool filter;
 	int err;
 
 	if (!nvhost_gather_filter_enabled(&master->syncpt))
 		return -EINVAL;
+
+	/*
+	 * Write the bit either way: channels are mapped to devices on demand,
+	 * so this one may still have the setting of the device it served last.
+	 */
+	filter = !host1x_channel_legacy_gathers(pdev);
 
 	err = nvhost_module_busy(nvhost_get_parent(pdev));
 	if (err) {
@@ -428,7 +458,7 @@ static int t124_channel_init_gather_filter(struct nvhost_channel *ch)
 	}
 
 	host1x_channel_writel(ch, host1x_channel_channelctrl_r(),
-		host1x_channel_channelctrl_kernel_filter_gbuffer_f(1));
+		host1x_channel_channelctrl_kernel_filter_gbuffer_f(filter));
 	nvhost_module_idle(nvhost_get_parent(pdev));
 
 	return 0;
