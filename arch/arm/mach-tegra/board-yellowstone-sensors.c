@@ -116,14 +116,16 @@ static int yellowstone_ov4682_power_off(struct ov4682_power_rail *pw, unsigned c
 struct ov4682_platform_data yellowstone_ov4682_pdata = {
 	.power_on = yellowstone_ov4682_power_on,
 	.power_off = yellowstone_ov4682_power_off,
+	.mclk_name = "mclk",
 	.sh_device = DEVICE_REAR_CAMERA,
 };
 
 static int yellowstone_ov7251_power_on(struct ov7251_power_rail *pw, unsigned char sh_device)
 {
-	/* disable DSIC IOs DPD mode to turn on front
+	/* disable DSIC/DSID IOs DPD mode to turn on fisheye
 	 * camera for yellowstone */
 	tegra_io_dpd_disable(&dsic_io);
+	tegra_io_dpd_disable(&dsid_io);
 
 	sh_camera_power(sh_device, 1);
 
@@ -134,9 +136,10 @@ static int yellowstone_ov7251_power_off(struct ov7251_power_rail *pw, unsigned c
 {
 	sh_camera_power(sh_device, 0);
 
-	/* enable DSIC IOs DPD mode to turn off front
+	/* enable DSIC/DSID IOs DPD mode to turn off fisheye
 	 * camera for yellowstone */
 	tegra_io_dpd_enable(&dsic_io);
+	tegra_io_dpd_enable(&dsid_io);
 
 	return 0;
 }
@@ -144,6 +147,7 @@ static int yellowstone_ov7251_power_off(struct ov7251_power_rail *pw, unsigned c
 struct ov7251_platform_data yellowstone_ov7251_pdata = {
 	.power_on = yellowstone_ov7251_power_on,
 	.power_off = yellowstone_ov7251_power_off,
+	.mclk_name = "mclk",
 	.sh_device = DEVICE_FISHEYE_CAMERA,
 };
 
@@ -218,27 +222,31 @@ static int yellowstone_ov9762_power_off(struct ov9762_power_rail *pw, unsigned c
 struct ov9762_platform_data yellowstone_ov9762_pdata = {
 	.power_on = yellowstone_ov9762_power_on,
 	.power_off = yellowstone_ov9762_power_off,
+	.mclk_name = "mclk",
 	.sh_device = DEVICE_FRONT_CAMERA,
 };
 
-static struct camera_data_blob yellowstone_camera_lut[] = {
-	{"yellowstone_ov4682_pdata", &yellowstone_ov4682_pdata},
-	{"yellowstone_ov7251_pdata", &yellowstone_ov7251_pdata},
-	{"yellowstone_ov9762_pdata", &yellowstone_ov9762_pdata},
-	{},
-};
+/*
+ * The stock camera userspace opens the /dev/ov* nodes directly, so the
+ * sensors are registered statically on the camera I2C bus like the stock
+ * kernel did, rather than instantiated on demand through camera.pcl.
+ */
+#define CAM_I2C_BUS	2
 
-void __init yellowstone_camera_auxdata(void *data)
-{
-	struct of_dev_auxdata *aux_lut = data;
-	while (aux_lut && aux_lut->compatible) {
-		if (!strcmp(aux_lut->compatible, "nvidia,tegra124-camera")) {
-			pr_info("%s: update camera lookup table.\n", __func__);
-			aux_lut->platform_data = yellowstone_camera_lut;
-		}
-		aux_lut++;
-	}
-}
+static struct i2c_board_info yellowstone_camera_i2c_board_info[] = {
+	{
+		I2C_BOARD_INFO("ov4682", 0x10),
+		.platform_data = &yellowstone_ov4682_pdata,
+	},
+	{
+		I2C_BOARD_INFO("ov7251", 0x60),
+		.platform_data = &yellowstone_ov7251_pdata,
+	},
+	{
+		I2C_BOARD_INFO("ov9762", 0x36),
+		.platform_data = &yellowstone_ov9762_pdata,
+	},
+};
 
 static int yellowstone_camera_init(void)
 {
@@ -267,6 +275,9 @@ static int yellowstone_camera_init(void)
 	/* put DSIC/D into DPD */
 	tegra_io_dpd_enable(&dsic_io);
 	tegra_io_dpd_enable(&dsid_io);
+
+	i2c_register_board_info(CAM_I2C_BUS, yellowstone_camera_i2c_board_info,
+		ARRAY_SIZE(yellowstone_camera_i2c_board_info));
 
 	return 0;
 }
