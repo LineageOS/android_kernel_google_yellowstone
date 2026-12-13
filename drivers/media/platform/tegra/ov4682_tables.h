@@ -288,6 +288,8 @@ static struct ov4682_reg ov4682_mode_2688x1520_initial[] = {
     {0x3745, 0xC0},
     {0x3798, 0x1B},
 
+    {0x0100, 0x01}, /* stream on, as in the stock tables */
+
     {OV4682_TABLE_WAIT_MS, 10}, // wait 10 ms
 
     {0x3105, 0x11},
@@ -844,6 +846,8 @@ static struct ov4682_reg ov4682_mode_1280x720_initial[] = {
 	{0x484b, 0x05}, 
 	{0x4805, 0x03},
 	{0x3601, 0x01},
+
+    {0x0100, 0x01}, /* stream on, as in the stock tables */
 
 //;delay 10ms
     {OV4682_TABLE_WAIT_MS, 10},

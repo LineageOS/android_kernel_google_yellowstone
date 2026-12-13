@@ -464,8 +464,9 @@ static int ov4682_get_sensor_id(struct ov4682_info *info)
 		info->sensor_data.fuse_id[i] = bak;
 	}
 
+	/* the stock driver reports two significant bytes */
 	if (!ret)
-		info->sensor_data.fuse_id_size = 8;
+		info->sensor_data.fuse_id_size = 2;
 
 	return ret;
 }
@@ -844,7 +845,7 @@ static int ov4682_remove(struct i2c_client *client)
 	struct ov4682_info *info = i2c_get_clientdata(client);
 
 	ov4682_power_put(&info->power);
-	misc_deregister(&ov4682_device);
+	misc_deregister(&info->miscdev_info);
 #ifdef CONFIG_DEBUG_FS
 	debugfs_remove_recursive(info->debugfs_root);
 #endif
