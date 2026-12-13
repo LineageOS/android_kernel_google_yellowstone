@@ -390,6 +390,88 @@ int nvmap_ioctl_create(struct file *filp, unsigned int cmd, void __user *arg)
 				arg, &op, sizeof(op), 1);
 }
 
+/*
+ * Binds a handle into a range reserved by mmap() on the nvmap device; see
+ * nvmap_map(). The range must be exactly one such VMA that is still unbound.
+ */
+int nvmap_map_into_caller_ptr(struct file *filp, void __user *arg, bool is32)
+{
+	struct nvmap_map_caller op;
+#ifdef CONFIG_COMPAT
+	struct nvmap_map_caller_32 op32;
+#endif
+	struct nvmap_vma_priv *priv;
+	struct vm_area_struct *vma;
+	struct nvmap_handle *h;
+	int err = 0;
+
+#ifdef CONFIG_COMPAT
+	if (is32) {
+		if (copy_from_user(&op32, arg, sizeof(op32)))
+			return -EFAULT;
+		op.handle = op32.handle;
+		op.offset = op32.offset;
+		op.length = op32.length;
+		op.flags = op32.flags;
+		op.addr = op32.addr;
+	} else
+#endif
+		if (copy_from_user(&op, arg, sizeof(op)))
+			return -EFAULT;
+
+	h = nvmap_handle_get_from_fd(op.handle);
+	if (!h)
+		return -EINVAL;
+
+	if (!h->alloc) {
+		err = -EFAULT;
+		goto put;
+	}
+
+	if ((op.offset & ~PAGE_MASK) || op.offset >= h->size ||
+	    op.length > h->size - op.offset) {
+		err = -EADDRNOTAVAIL;
+		goto put;
+	}
+
+	if (!h->heap_pgalloc && (h->carveout->base & ~PAGE_MASK)) {
+		err = -EFAULT;
+		goto put;
+	}
+
+	priv = kzalloc(sizeof(*priv), GFP_KERNEL);
+	if (!priv) {
+		err = -ENOMEM;
+		goto put;
+	}
+
+	down_write(&current->mm->mmap_sem);
+	vma = find_vma(current->mm, op.addr);
+	if (!vma || vma->vm_start != op.addr || !is_nvmap_vma(vma) ||
+	    vma->vm_file != filp ||
+	    vma->vm_end - vma->vm_start != PAGE_ALIGN(op.length) ||
+	    vma->vm_private_data) {
+		up_write(&current->mm->mmap_sem);
+		kfree(priv);
+		err = -EPERM;
+		goto put;
+	}
+
+	/* the reference taken above now belongs to the VMA */
+	priv->handle = h;
+	priv->offs = op.offset;
+	vma->vm_flags |= h->heap_pgalloc ? 0 : VM_PFNMAP;
+	vma->vm_private_data = priv;
+	vma->vm_page_prot = nvmap_pgprot(h, vma->vm_page_prot);
+	nvmap_vma_open(vma);
+	up_write(&current->mm->mmap_sem);
+	return 0;
+
+put:
+	nvmap_handle_put(h);
+	return err;
+}
+
 int nvmap_ioctl_get_param(struct file *filp, void __user *arg, bool is32)
 {
 #ifdef CONFIG_COMPAT

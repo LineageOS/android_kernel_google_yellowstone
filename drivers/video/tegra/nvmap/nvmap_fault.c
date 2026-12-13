@@ -59,7 +59,9 @@ void nvmap_vma_open(struct vm_area_struct *vma)
 	ulong vma_open_count;
 
 	priv = vma->vm_private_data;
-	BUG_ON(!priv);
+	/* a legacy reservation that no handle has been mapped into yet */
+	if (!priv)
+		return;
 	BUG_ON(!priv->handle);
 
 	h = priv->handle;

@@ -572,14 +572,18 @@ int __nvmap_map(struct nvmap_handle *h, struct vm_area_struct *vma)
 	return 0;
 }
 
+/*
+ * Legacy mapping, as used by older userspace (e.g. the KitKat libnvrm): mmap()
+ * on the nvmap device only reserves the address range, and NVMAP_IOC_MMAP then
+ * binds a handle to it. Until then the VMA has no private data and faults.
+ */
 static int nvmap_map(struct file *filp, struct vm_area_struct *vma)
 {
-	char task_comm[TASK_COMM_LEN];
-
-	get_task_comm(task_comm, current);
-	pr_err("error: mmap not supported on nvmap file, pid=%d, %s\n",
-		task_tgid_nr(current), task_comm);
-	return -EPERM;
+	BUG_ON(vma->vm_private_data != NULL);
+	vma->vm_flags |= VM_SHARED | VM_DONTEXPAND |
+			  VM_DONTDUMP | VM_DONTCOPY;
+	vma->vm_ops = &nvmap_vma_ops;
+	return 0;
 }
 
 static long nvmap_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
@@ -676,8 +680,8 @@ static long nvmap_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 	case NVMAP_IOC_MMAP_32:
 #endif
 	case NVMAP_IOC_MMAP:
-		pr_warn("nvmap: unsupported MMAP IOCTL used.\n");
-		return -ENOTTY;
+		err = nvmap_map_into_caller_ptr(filp, uarg, cmd != NVMAP_IOC_MMAP);
+		break;
 
 #ifdef CONFIG_COMPAT
 	case NVMAP_IOC_WRITE_32:
