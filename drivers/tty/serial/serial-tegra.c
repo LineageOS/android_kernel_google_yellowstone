@@ -1488,9 +1488,10 @@ static void tegra_uart_set_termios(struct uart_port *u,
 	tegra_uart_read(tup, UART_IER);
 
 	tup->uport.ignore_status_mask = 0;
-	/* Ignore all characters if CREAD is not set */
-	if ((termios->c_cflag & CREAD) == 0)
-		tup->uport.ignore_status_mask |= UART_LSR_DR;
+	/*
+	 * Keep receiving when CREAD is clear: the sensor hub userspace
+	 * predates this driver honouring it and never sets it.
+	 */
 	if (termios->c_iflag & IGNBRK)
 		tup->uport.ignore_status_mask |= UART_LSR_BI;
 
