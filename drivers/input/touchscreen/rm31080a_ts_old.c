@@ -523,6 +523,7 @@ void raydium_report_pointer(void *p)
 		u8_last_touch_count = 0;
 		input_report_key(g_input_dev,
 			BTN_TOOL_RUBBER, 0);
+		input_report_key(g_input_dev, BTN_TOUCH, 0);
 		input_mt_sync(g_input_dev);
 		input_sync(g_input_dev);
 	} else if (i_count) {
@@ -590,6 +591,8 @@ void raydium_report_pointer(void *p)
 			}
 			input_mt_sync(g_input_dev);
 		}
+		input_report_key(g_input_dev, BTN_TOUCH,
+			sp_tp->uc_touch_count > 0);
 		input_sync(g_input_dev);
 		u8_last_touch_count = sp_tp->uc_touch_count;
 	}
@@ -3284,6 +3287,7 @@ struct rm_tch_ts *rm_tch_input_init(struct device *dev, unsigned int irq,
 
 	__set_bit(EV_KEY, input_dev->evbit);
 	__set_bit(BTN_TOOL_RUBBER, input_dev->keybit);
+	__set_bit(BTN_TOUCH, input_dev->keybit);
 #else
 	__set_bit(EV_KEY, input_dev->evbit);
 	__set_bit(EV_ABS, input_dev->evbit);
