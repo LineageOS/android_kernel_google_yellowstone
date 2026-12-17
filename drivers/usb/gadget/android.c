@@ -1832,11 +1832,17 @@ static void android_maxim14675_set_voltage(void)
 	struct device_node *np;
 
 	np = of_find_node_by_path("/usb-devices/maxim-charger");
-	if (np && !of_property_read_u32(np,
+	if (!np || of_property_read_u32(np,
 			"maxim,max-board-vbus-voltage-uv",
-			&voltage))
-		pr_info("%s: max_voltage (vbus) = %d\n",
-			__func__, voltage);
+			&voltage)) {
+		/*
+		 * Without a board voltage there is nothing beyond 5V to
+		 * offer, so keep the manufacturer string clean.
+		 */
+		maxim_string[0] = '\0';
+		return;
+	}
+	pr_info("%s: max_voltage (vbus) = %d\n", __func__, voltage);
 
 	/* convert DT microvolts to millivolts */
 	voltage = voltage/1000;
