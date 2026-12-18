@@ -19,6 +19,14 @@
 #include "tegra124-comms.dtsi"
 
 / {
+	bluedroid_pm {
+		/*
+		 * PX1 is not the Bluetooth reset line here: driving it high
+		 * turns off the USB 5V-to-12V charging boost.
+		 */
+		/delete-property/ bluedroid_pm,reset-gpio;
+	};
+
 	bcmdhd_wlan {
 		/* wifi MAC address */
 		mac-address-chosen-dtb-node = "nvidia,wifi-mac";
